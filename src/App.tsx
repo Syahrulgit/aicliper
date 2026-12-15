@@ -169,40 +169,8 @@ export default function App() {
 
         if (data.status === 'done' && data.result) {
           setYoutubeJobId(null);
-          const sourceInfo = data.youtubeInfo;
-          if (!sourceInfo?.canonicalUrl) {
-            setAnalysisError('Informasi tautan YouTube tidak tersedia untuk proses unduh.');
-            setIsAnalyzing(false);
-            setAnalysisStatusText('');
-            return;
-          }
-
-          setIsUploading(true);
-          setUploadProgress(10);
-          setAnalysisStatusText('Analisis selesai. Mengunduh sumber video YouTube ke server...');
-          try {
-            const downloadRes = await fetch('/api/youtube/download', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: sourceInfo.canonicalUrl }),
-            });
-            const downloadedVideo = await parseJsonResponse<VideoMetadata>(
-              downloadRes,
-              'Gagal mengunduh video YouTube untuk dipotong.'
-            );
-            setUploadProgress(100);
-            setVideo(downloadedVideo);
-            setFramingMode('crop_9_16');
-            handleAnalysisReady(data.result, autoMode, downloadedVideo);
-          } catch (downloadErr) {
-            setAnalysisError(downloadErr instanceof Error
-              ? downloadErr.message
-              : 'Gagal mengunduh video YouTube.');
-            setIsAnalyzing(false);
-            setAnalysisStatusText('');
-          } finally {
-            setIsUploading(false);
-          }
+          if (data.youtubeInfo) setYoutubeInfo(data.youtubeInfo);
+          handleAnalysisReady(data.result, false, null);
         } else if (data.status === 'error') {
           setAnalysisError(data.error || data.message || 'Analisis tautan YouTube gagal.');
           setIsAnalyzing(false);
@@ -420,59 +388,52 @@ export default function App() {
       return;
     }
 
+    if (video) {
+      await cleanupRemoteSession(video.videoId);
+      setVideo(null);
+    }
+
+    setYoutubeInfo({
+      videoId: parsed.videoId,
+      canonicalUrl: parsed.canonicalUrl,
+      embedUrl: parsed.embedUrl,
+      title: `Video YouTube (${parsed.videoId})`,
+      authorName: 'YouTube',
+      thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
+    });
+    setIsUploading(false);
+    setUploadProgress(0);
     setIsAnalyzing(true);
-    setIsUploading(true);
-    setUploadProgress(5);
-    setAnalysisStatusText('Mengunduh video YouTube langsung ke server...');
+    setAnalysisStatusText('Menganalisis tautan dan transkrip yang tersedia secara resmi. Tidak mengunduh stream YouTube...');
 
     try {
-      // Download first: analysis and FFmpeg export must use the same server-side source file.
-      const downloadRes = await fetch('/api/youtube/download', {
+      const res = await fetch('/api/youtube/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: parsed.canonicalUrl }),
       });
-      const downloadedVideo = await parseJsonResponse<VideoMetadata>(
-        downloadRes,
-        'Gagal mengunduh video YouTube ke server.'
-      );
-
-      setVideo(downloadedVideo);
-      setYoutubeInfo({
-        videoId: parsed.videoId,
-        canonicalUrl: parsed.canonicalUrl,
-        embedUrl: parsed.embedUrl,
-        title: `Video YouTube (${parsed.videoId})`,
-        authorName: 'YouTube',
-        thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
-        estimatedDuration: downloadedVideo.duration,
-      });
-      setFramingMode('crop_9_16');
-      setUploadProgress(100);
-      setIsUploading(false);
-      setAnalysisStatusText('Video tersimpan di server. Memulai analisis AI...');
-
-      const analyzeRes = await fetch(`/api/videos/${downloadedVideo.videoId}/analyze`, {
-        method: 'POST',
-      });
       const initial = await parseJsonResponse<{
+        jobId: string;
         status: 'analyzing' | 'done' | 'error';
         message?: string;
+        youtubeInfo?: YouTubeVideoInfo;
         result?: VideoAnalysisResult;
         error?: string;
-      }>(analyzeRes, 'Gagal memulai analisis video YouTube.');
+      }>(res, 'Gagal memulai analisis tautan YouTube.');
 
+      if (initial.youtubeInfo) setYoutubeInfo(initial.youtubeInfo);
       if (initial.status === 'done' && initial.result) {
-        handleAnalysisReady(initial.result, autoMode, downloadedVideo);
+        handleAnalysisReady(initial.result, false, null);
       } else if (initial.status === 'error') {
-        throw new Error(initial.error || 'Analisis video YouTube gagal dijalankan.');
-      } else if (initial.message) {
-        setAnalysisStatusText(initial.message);
+        throw new Error(initial.error || 'Analisis tautan YouTube gagal dijalankan.');
+      } else {
+        setYoutubeJobId(initial.jobId);
+        setAnalysisStatusText(initial.message || 'AI sedang menganalisis tautan YouTube...');
       }
     } catch (err) {
-      setAnalysisError(err instanceof Error ? err.message : 'Gagal memproses tautan YouTube.');
+      setAnalysisError(err instanceof Error ? err.message : 'Gagal menganalisis tautan YouTube.');
       setIsAnalyzing(false);
-      setIsUploading(false);
+      setYoutubeJobId(null);
       setAnalysisStatusText('');
     }
   };
@@ -510,7 +471,7 @@ export default function App() {
   let pipelineStageLabel = '';
   if (isUploading) {
     pipelineProgress = Math.max(5, Math.round(uploadProgress * 0.25));
-    pipelineStageLabel = 'Tahap 1/3 · Validasi & Unggah Sumber Podcast';
+    pipelineStageLabel = 'Tahap 1/3 · Menyiapkan file sumber yang diizinkan';
   } else if (isAnalyzing) {
     pipelineProgress = 45;
     pipelineStageLabel = 'Tahap 2/3 · Ekstraksi Audio, Transkrip & Analisis Momen AI';
@@ -524,8 +485,8 @@ export default function App() {
   } else if (analysis) {
     pipelineProgress = video ? 60 : 50;
     pipelineStageLabel = video
-      ? 'Analisis selesai · Kandidat klip siap dipotong ke MP4 9:16'
-      : 'Analisis YouTube selesai · Lampirkan file sumber untuk memotong MP4';
+      ? 'Analisis selesai · Kandidat klip siap dipasangkan dengan file asli'
+      : 'Analisis YouTube selesai · Lampirkan file asli berizin untuk ekspor';
   }
 
   return (
