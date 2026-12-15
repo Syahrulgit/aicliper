@@ -13,6 +13,10 @@ export type InputSourceTab = 'file' | 'youtube' | 'tiktok' | 'direct';
 interface VideoUploadSectionProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   activeTab: InputSourceTab;
+  sourceUrlInput: string;
+  sourceNotice: string | null;
+  onSourceUrlInputChange: (value: string) => void;
+  onProcessSourceUrl: () => void;
   onTabChange: (tab: InputSourceTab) => void;
   capabilities: RuntimeCapabilities | null;
   video: VideoMetadata | null;
@@ -43,6 +47,10 @@ interface VideoUploadSectionProps {
 export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
   fileInputRef,
   activeTab,
+  sourceUrlInput,
+  sourceNotice,
+  onSourceUrlInputChange,
+  onProcessSourceUrl,
   onTabChange,
   capabilities,
   video,
@@ -129,62 +137,14 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
         )}
       </div>
 
-      {/* Mode Switcher */}
+      {/* Pilihan sumber: file atau satu kolom tautan universal */}
       {!hasLoadedSource && (
-        <div
-          role="tablist"
-          aria-label="Sumber podcast"
-          className="mb-5 grid grid-cols-2 sm:grid-cols-4 sm:inline-grid p-1 bg-slate-100 rounded-xl w-full sm:w-auto gap-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'file'}
-            onClick={() => onTabChange('file')}
-            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
-              activeTab === 'file'
-                ? 'bg-[#0B132B] text-white'
-                : 'text-slate-700 hover:text-[#0B132B]'
-            }`}
-          >
-            Unggah Video / Audio
+        <div role="tablist" aria-label="Sumber podcast" className="mb-5 grid grid-cols-2 p-1 bg-slate-100 rounded-xl w-full sm:w-auto sm:inline-grid gap-1">
+          <button type="button" role="tab" aria-selected={activeTab === 'file'} onClick={() => onTabChange('file')} className={`px-4 py-2 min-h-[44px] text-sm font-semibold rounded-lg ${activeTab === 'file' ? 'bg-[#0B132B] text-white' : 'text-slate-700'}`}>
+            Unggah File
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'youtube'}
-            onClick={() => onTabChange('youtube')}
-            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
-              activeTab === 'youtube'
-                ? 'bg-[#0B132B] text-white'
-                : 'text-slate-700 hover:text-[#0B132B]'
-            }`}
-          >
-            Tautan YouTube
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'direct'}
-            onClick={() => onTabChange('direct')}
-            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
-              activeTab === 'direct' ? 'bg-[#0B132B] text-white' : 'text-slate-700 hover:text-[#0B132B]'
-            }`}
-          >
-            Tautan File Langsung
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'tiktok'}
-            onClick={() => onTabChange('tiktok')}
-            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
-              activeTab === 'tiktok'
-                ? 'bg-[#0B132B] text-white'
-                : 'text-slate-700 hover:text-[#0B132B]'
-            }`}
-          >
-            Tautan TikTok
+          <button type="button" role="tab" aria-selected={activeTab !== 'file'} onClick={() => onTabChange('direct')} className={`px-4 py-2 min-h-[44px] text-sm font-semibold rounded-lg ${activeTab !== 'file' ? 'bg-[#0B132B] text-white' : 'text-slate-700'}`}>
+            Tautan Video
           </button>
         </div>
       )}
@@ -244,6 +204,36 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
           <p className="mt-5 text-xs text-slate-500 max-w-xl mx-auto leading-relaxed">
             Biaya operasional Rp0 (kuota gratis AI &amp; pemrosesan FFmpeg lokal) · Penyimpanan sementara otomatis terhapus setelah 2 jam · Pastikan Anda memiliki hak atas konten yang diproses.
           </p>
+        </div>
+      )}
+
+      {!hasLoadedSource && activeTab !== 'file' && (
+        <div className="border border-slate-200 rounded-xl p-6 sm:p-8 bg-slate-50/70">
+          <div className="max-w-2xl mx-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#0B132B] text-[#E5C98B] flex items-center justify-center shrink-0">
+                <Link2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold text-[#0B132B]">Masukkan Tautan Video</h2>
+                <p className="text-xs sm:text-sm text-slate-600">Satu kolom untuk YouTube, TikTok, atau tautan langsung file video/audio.</p>
+              </div>
+            </div>
+            <form onSubmit={(event) => { event.preventDefault(); onProcessSourceUrl(); }} className="mt-5 flex flex-col sm:flex-row gap-3">
+              <input type="url" value={sourceUrlInput} onChange={(event) => onSourceUrlInputChange(event.target.value)} placeholder="Tempel tautan YouTube, TikTok, atau file MP4..." aria-label="Tautan video atau file media" className="flex-1 px-4 py-3 min-h-[48px] text-sm bg-white border border-slate-300 rounded-xl text-[#0B132B]" />
+              <button type="submit" disabled={isUploading || isAnalyzing || !sourceUrlInput.trim()} className="px-6 py-3 min-h-[48px] bg-[#0B132B] disabled:opacity-60 text-white text-sm font-semibold rounded-xl">
+                {isUploading ? 'Mengambil file...' : isAnalyzing ? 'Menganalisis...' : 'Lanjutkan'}
+              </button>
+            </form>
+            {sourceNotice && (
+              <div role="status" className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                {sourceNotice}
+              </div>
+            )}
+            <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+              AI mengenali jenis tautan secara otomatis. YouTube dapat dianalisis dari metadata/transkrip yang tersedia; TikTok dapat diperiksa pratinjaunya. Untuk membuat MP4, sumber harus berupa file media yang dapat diakses langsung dan Anda berhak menggunakannya.
+            </p>
+          </div>
         </div>
       )}
 
