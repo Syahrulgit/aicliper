@@ -29,6 +29,7 @@ export default function App() {
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
   const [directMediaUrl, setDirectMediaUrl] = useState('');
   const [sourceUrlInput, setSourceUrlInput] = useState('');
+  const [sourceNotice, setSourceNotice] = useState<string | null>(null);
   const [youtubeJobId, setYoutubeJobId] = useState<string | null>(null);
 
   const [autoMode, setAutoMode] = useState(true);
@@ -235,7 +236,7 @@ export default function App() {
     setAnalysisStatusText('');
   };
 
-  const handleImportMediaUrl = async (sourceUrl = directMediaUrl) => {
+  const handleImportMediaUrl = async (sourceUrl = directMediaUrl, autoStart = false) => {
     setUploadError(null);
     setAnalysisError(null);
     setExportError(null);
@@ -262,6 +263,15 @@ export default function App() {
       setVideo(imported);
       setUploadProgress(100);
       setFramingMode('crop_9_16');
+      if (autoStart) {
+        setIsAnalyzing(true);
+        setAnalysisStatusText('File sumber berhasil diambil. AI mulai mencari momen terbaik...');
+        const analysisResponse = await fetch(`/api/videos/${imported.videoId}/analyze`, { method: 'POST' });
+        await parseJsonResponse<{ status: 'analyzing' | 'done' | 'error'; message?: string }>(
+          analysisResponse,
+          'File berhasil diambil, tetapi analisis AI gagal dimulai.'
+        );
+      }
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'Gagal mengimpor media dari tautan.');
     } finally {
@@ -477,6 +487,7 @@ export default function App() {
   const handleProcessSourceUrl = async () => {
     setUploadError(null);
     setAnalysisError(null);
+    setSourceNotice(null);
     const rawUrl = sourceUrlInput.trim();
     if (!rawUrl) {
       setUploadError('Tempel tautan YouTube, TikTok, atau tautan file media terlebih dahulu.');
@@ -495,11 +506,16 @@ export default function App() {
       >(response, 'Gagal mengenali tautan sumber.');
       if (classification.kind === 'unsupported-link') throw new Error(classification.message);
       if (classification.kind === 'direct-media-link') {
-        await handleImportMediaUrl(classification.url);
+        await handleImportMediaUrl(classification.url, true);
         return;
       }
       if (classification.platform === 'youtube') {
         await handleAnalyzeYouTubeUrl(classification.canonicalUrl);
+        return;
+      }
+      const shortHost = new URL(classification.canonicalUrl).hostname.toLowerCase();
+      if (shortHost === 'vm.tiktok.com' || shortHost === 'vt.tiktok.com') {
+        setSourceNotice('Tautan pendek TikTok dikenali, tetapi belum dapat diarahkan otomatis. Tempel tautan lengkap berbentuk tiktok.com/@akun/video/ID. Tautan ini belum menyediakan file video untuk diproses.');
         return;
       }
       const previewResponse = await fetch('/api/tiktok/preview', {
@@ -511,7 +527,7 @@ export default function App() {
         previewResponse,
         'Tautan TikTok dikenali, tetapi pratinjau tidak tersedia.'
       );
-      setUploadError(`TikTok dikenali: “${preview.title}” — ${preview.authorName}. ${preview.message}`);
+      setSourceNotice(`Pratinjau TikTok: “${preview.title}” — ${preview.authorName}. ${preview.message}`);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'Gagal memproses tautan sumber.');
     }
@@ -584,6 +600,7 @@ export default function App() {
           fileInputRef={fileInputRef}
           activeTab={activeTab}
           sourceUrlInput={sourceUrlInput}
+          sourceNotice={sourceNotice}
           onSourceUrlInputChange={setSourceUrlInput}
           onProcessSourceUrl={handleProcessSourceUrl}
           onTabChange={(tab) => {
