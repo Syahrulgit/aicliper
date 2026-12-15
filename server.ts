@@ -1,7 +1,5 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import express from 'express';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -39,7 +37,6 @@ import { buildZipArchive } from './server/zip.ts';
 import { importAuthorizedMediaUrl } from './server/sourceResolver.ts';
 import { classifySourceUrl } from './server/sourceProviders.ts';
 
-const execFileAsync = promisify(execFile);
 
 const PORT = 3000;
 const WORK_ROOT = '/tmp/ai-video-clipper';
@@ -232,16 +229,10 @@ async function startServer(): Promise<void> {
 
   app.get('/api/health', async (_req, res) => {
     const freshCaps = await checkFfmpegCapabilities();
-    const youtubeDownloaderAvailable = await execFileAsync('yt-dlp', ['--version'], {
-      timeout: 5000,
-      maxBuffer: 1024 * 1024,
-    }).then(() => true).catch(() => false);
-
     res.json({
       ffmpegAvailable: freshCaps.ffmpegAvailable,
       ffprobeAvailable: freshCaps.ffprobeAvailable,
       ffmpegVersion: freshCaps.ffmpegVersion,
-      youtubeDownloaderAvailable,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       maxUploadBytes: MAX_UPLOAD_BYTES,
       maxDurationSeconds: MAX_VIDEO_DURATION_SEC,
