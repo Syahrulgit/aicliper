@@ -36,6 +36,7 @@ import {
 } from './server/ffmpeg.ts';
 import { analyzeVideoWithGemini, analyzeYouTubeUrlWithGemini } from './server/gemini.ts';
 import { buildZipArchive } from './server/zip.ts';
+import { importAuthorizedMediaUrl } from './server/sourceResolver.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -326,6 +327,61 @@ async function startServer(): Promise<void> {
         });
       }
     });
+  });
+
+  app.post('/api/videos/import-url', async (req, res) => {
+    const rawUrl = String((req.body as { url?: string })?.url || '').trim();
+    if (!rawUrl) {
+      res.status(400).json({ error: 'Tautan sumber wajib diisi.' });
+      return;
+    }
+    if (!capabilities.ffprobeAvailable) {
+      res.status(503).json({ error: 'FFprobe tidak tersedia untuk memverifikasi file sumber.' });
+      return;
+    }
+
+    const filePath = path.join(UPLOADS_DIR, `${crypto.randomUUID()}.source`);
+    try {
+      const imported = await importAuthorizedMediaUrl(rawUrl, filePath, MAX_UPLOAD_BYTES);
+      const ext = path.extname(imported.originalName).toLowerCase();
+      const normalizedName = ALLOWED_VIDEO_EXTENSIONS.includes(ext as (typeof ALLOWED_VIDEO_EXTENSIONS)[number])
+        ? imported.originalName
+        : `imported-media${imported.mimeType === 'audio/mpeg' ? '.mp3' : imported.mimeType === 'audio/wav' ? '.wav' : '.mp4'}`;
+      const validationErr = validateVideoFileSelection({
+        name: normalizedName,
+        type: imported.mimeType,
+        size: imported.sizeBytes,
+      });
+      if (validationErr) throw new Error(validationErr);
+
+      const probed = await probeVideoMetadata(filePath);
+      const durationErr = validateVideoDuration(probed.duration);
+      if (durationErr) throw new Error(durationErr);
+
+      const videoId = crypto.randomUUID();
+      const metadata: VideoMetadata = {
+        videoId,
+        originalName: normalizedName,
+        mimeType: resolveVideoMimeType(normalizedName, imported.mimeType),
+        sizeBytes: imported.sizeBytes,
+        duration: probed.duration,
+        width: probed.width,
+        height: probed.height,
+        fps: probed.fps,
+        hasAudio: probed.hasAudio,
+        isAudioOnly: probed.isAudioOnly,
+        codec: probed.codec,
+        streamUrl: `/api/videos/${videoId}/stream`,
+        isLandscape: !probed.isAudioOnly && probed.width > probed.height,
+      };
+      videos.set(videoId, { metadata, filePath, createdAt: Date.now() });
+      res.json(metadata);
+    } catch (err) {
+      await fs.unlink(filePath).catch(() => {});
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Gagal mengimpor file media dari tautan.',
+      });
+    }
   });
 
   app.post('/api/videos/upload-init', async (req, res) => {
