@@ -169,7 +169,40 @@ export default function App() {
 
         if (data.status === 'done' && data.result) {
           setYoutubeJobId(null);
-          handleAnalysisReady(data.result, false, null);
+          const sourceInfo = data.youtubeInfo;
+          if (!sourceInfo?.canonicalUrl) {
+            setAnalysisError('Informasi tautan YouTube tidak tersedia untuk proses unduh.');
+            setIsAnalyzing(false);
+            setAnalysisStatusText('');
+            return;
+          }
+
+          setIsUploading(true);
+          setUploadProgress(10);
+          setAnalysisStatusText('Analisis selesai. Mengunduh sumber video YouTube ke server...');
+          try {
+            const downloadRes = await fetch('/api/youtube/download', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ url: sourceInfo.canonicalUrl }),
+            });
+            const downloadedVideo = await parseJsonResponse<VideoMetadata>(
+              downloadRes,
+              'Gagal mengunduh video YouTube untuk dipotong.'
+            );
+            setUploadProgress(100);
+            setVideo(downloadedVideo);
+            setFramingMode('crop_9_16');
+            handleAnalysisReady(data.result, autoMode, downloadedVideo);
+          } catch (downloadErr) {
+            setAnalysisError(downloadErr instanceof Error
+              ? downloadErr.message
+              : 'Gagal mengunduh video YouTube.');
+            setIsAnalyzing(false);
+            setAnalysisStatusText('');
+          } finally {
+            setIsUploading(false);
+          }
         } else if (data.status === 'error') {
           setAnalysisError(data.error || data.message || 'Analisis tautan YouTube gagal.');
           setIsAnalyzing(false);
@@ -185,7 +218,7 @@ export default function App() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [isAnalyzing, youtubeJobId, handleAnalysisReady]);
+  }, [isAnalyzing, youtubeJobId, autoMode, handleAnalysisReady]);
 
   // Poll export job progress while processing
   useEffect(() => {
