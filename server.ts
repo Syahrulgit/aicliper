@@ -229,10 +229,16 @@ async function startServer(): Promise<void> {
 
   app.get('/api/health', async (_req, res) => {
     const freshCaps = await checkFfmpegCapabilities();
+    const youtubeDownloaderAvailable = await execFileAsync('yt-dlp', ['--version'], {
+      timeout: 5000,
+      maxBuffer: 1024 * 1024,
+    }).then(() => true).catch(() => false);
+
     res.json({
       ffmpegAvailable: freshCaps.ffmpegAvailable,
       ffprobeAvailable: freshCaps.ffprobeAvailable,
       ffmpegVersion: freshCaps.ffmpegVersion,
+      youtubeDownloaderAvailable,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       maxUploadBytes: MAX_UPLOAD_BYTES,
       maxDurationSeconds: MAX_VIDEO_DURATION_SEC,
@@ -630,6 +636,17 @@ async function startServer(): Promise<void> {
     const freshCaps = await checkFfmpegCapabilities();
     if (!freshCaps.ffprobeAvailable) {
       res.status(503).json({ error: 'FFprobe tidak tersedia pada runtime server.' });
+      return;
+    }
+
+    const downloaderReady = await execFileAsync('yt-dlp', ['--version'], {
+      timeout: 5000,
+      maxBuffer: 1024 * 1024,
+    }).then(() => true).catch(() => false);
+    if (!downloaderReady) {
+      res.status(503).json({
+        error: 'Unduhan otomatis belum dapat dijalankan: yt-dlp belum terpasang pada runtime server. File manual tidak diperlukan; runtime perlu dilengkapi yt-dlp terlebih dahulu.',
+      });
       return;
     }
 

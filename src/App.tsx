@@ -408,6 +408,11 @@ export default function App() {
     setAnalysisError(null);
     setUploadError(null);
     setExportError(null);
+    setAnalysis(null);
+    setClips([]);
+    setSelectedIds([]);
+    setExportJob(null);
+    setYoutubeJobId(null);
 
     const parsed = parseYouTubeUrl(youtubeUrlInput);
     if (!parsed.valid) {
@@ -416,29 +421,58 @@ export default function App() {
     }
 
     setIsAnalyzing(true);
-    setAnalysisStatusText('Memeriksa tautan YouTube dan memulai analisis AI...');
+    setIsUploading(true);
+    setUploadProgress(5);
+    setAnalysisStatusText('Mengunduh video YouTube langsung ke server...');
 
     try {
-      const res = await fetch('/api/youtube/analyze', {
+      // Download first: analysis and FFmpeg export must use the same server-side source file.
+      const downloadRes = await fetch('/api/youtube/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: parsed.canonicalUrl }),
       });
-      const data = await parseJsonResponse<{
-        jobId: string;
+      const downloadedVideo = await parseJsonResponse<VideoMetadata>(
+        downloadRes,
+        'Gagal mengunduh video YouTube ke server.'
+      );
+
+      setVideo(downloadedVideo);
+      setYoutubeInfo({
+        videoId: parsed.videoId,
+        canonicalUrl: parsed.canonicalUrl,
+        embedUrl: parsed.embedUrl,
+        title: `Video YouTube (${parsed.videoId})`,
+        authorName: 'YouTube',
+        thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
+        estimatedDuration: downloadedVideo.duration,
+      });
+      setFramingMode('crop_9_16');
+      setUploadProgress(100);
+      setIsUploading(false);
+      setAnalysisStatusText('Video tersimpan di server. Memulai analisis AI...');
+
+      const analyzeRes = await fetch(`/api/videos/${downloadedVideo.videoId}/analyze`, {
+        method: 'POST',
+      });
+      const initial = await parseJsonResponse<{
         status: 'analyzing' | 'done' | 'error';
         message?: string;
-        youtubeInfo: YouTubeVideoInfo;
         result?: VideoAnalysisResult;
         error?: string;
-      }>(res, 'Gagal memulai analisis tautan YouTube.');
+      }>(analyzeRes, 'Gagal memulai analisis video YouTube.');
 
-      setYoutubeInfo(data.youtubeInfo);
-      setYoutubeJobId(data.jobId);
-      if (data.message) setAnalysisStatusText(data.message);
+      if (initial.status === 'done' && initial.result) {
+        handleAnalysisReady(initial.result, autoMode, downloadedVideo);
+      } else if (initial.status === 'error') {
+        throw new Error(initial.error || 'Analisis video YouTube gagal dijalankan.');
+      } else if (initial.message) {
+        setAnalysisStatusText(initial.message);
+      }
     } catch (err) {
-      setAnalysisError(err instanceof Error ? err.message : 'Gagal menganalisis tautan YouTube.');
+      setAnalysisError(err instanceof Error ? err.message : 'Gagal memproses tautan YouTube.');
       setIsAnalyzing(false);
+      setIsUploading(false);
       setAnalysisStatusText('');
     }
   };
