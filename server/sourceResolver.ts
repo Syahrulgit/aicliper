@@ -33,7 +33,7 @@ const blockedAddresses = new BlockList();
   ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
 ].forEach(([network, prefix]) => blockedAddresses.addSubnet(network as string, prefix as number, 'ipv6'));
 
-function isPrivateAddress(address: string): boolean {
+export function isPrivateAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 4) return blockedAddresses.check(address, 'ipv4');
   if (family === 6) return blockedAddresses.check(address, 'ipv6');
@@ -41,7 +41,7 @@ function isPrivateAddress(address: string): boolean {
 }
 
 function validateHost(hostname: string): void {
-  const host = hostname.toLowerCase().replace(/\\.$/, '');
+  const host = hostname.toLowerCase().replace(/\.$/, '');
   if (BLOCKED_HOSTS.some((item) => host === item || host.endsWith('.' + item))) {
     throw new Error('Tautan YouTube/TikTok tidak dapat diimpor sebagai file media langsung. Gunakan sumber file asli yang berizin.');
   }
