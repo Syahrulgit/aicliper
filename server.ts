@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import express from 'express';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -33,6 +35,8 @@ import {
 } from './server/ffmpeg.ts';
 import { analyzeVideoWithGemini, analyzeYouTubeUrlWithGemini } from './server/gemini.ts';
 import { buildZipArchive } from './server/zip.ts';
+
+const execFileAsync = promisify(execFile);
 
 const PORT = 3000;
 const WORK_ROOT = '/tmp/ai-video-clipper';
@@ -613,6 +617,88 @@ async function startServer(): Promise<void> {
     })();
 
     res.status(202).json(initialState);
+  });
+
+  app.post('/api/youtube/download', async (req, res) => {
+    const rawUrl = String((req.body as { url?: string })?.url || '');
+    const parsed = parseYouTubeUrl(rawUrl);
+    if (!parsed.valid) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+
+    const freshCaps = await checkFfmpegCapabilities();
+    if (!freshCaps.ffprobeAvailable) {
+      res.status(503).json({ error: 'FFprobe tidak tersedia pada runtime server.' });
+      return;
+    }
+
+    const videoId = crypto.randomUUID();
+    const outputTemplate = path.join(UPLOADS_DIR, `${videoId}.%(ext)s`);
+    const outputPath = path.join(UPLOADS_DIR, `${videoId}.mp4`);
+
+    try {
+      await execFileAsync('yt-dlp', [
+        '--no-playlist',
+        '--no-warnings',
+        '--no-progress',
+        '--format', 'bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b',
+        '--merge-output-format', 'mp4',
+        '--max-filesize', String(MAX_UPLOAD_BYTES),
+        '--match-filter', `duration <= ${MAX_VIDEO_DURATION_SEC}`,
+        '--output', outputTemplate,
+        parsed.canonicalUrl,
+      ], { timeout: 20 * 60 * 1000, maxBuffer: 5 * 1024 * 1024 });
+
+      let downloadedPath = outputPath;
+      try {
+        await fs.access(downloadedPath);
+      } catch {
+        const files = await fs.readdir(UPLOADS_DIR);
+        const match = files.find((name) => name.startsWith(videoId + '.') && /\.(mp4|mkv|webm)$/i.test(name));
+        if (!match) throw new Error('Unduhan selesai tetapi file video tidak ditemukan.');
+        downloadedPath = path.join(UPLOADS_DIR, match);
+      }
+
+      const stat = await fs.stat(downloadedPath);
+      if (stat.size <= 0 || stat.size > MAX_UPLOAD_BYTES) {
+        await fs.unlink(downloadedPath).catch(() => {});
+        throw new Error('Ukuran video hasil unduhan tidak valid atau melebihi batas aplikasi.');
+      }
+
+      const probed = await probeVideoMetadata(downloadedPath);
+      const durationErr = validateVideoDuration(probed.duration);
+      if (durationErr) {
+        await fs.unlink(downloadedPath).catch(() => {});
+        throw new Error(durationErr);
+      }
+
+      const metadata: VideoMetadata = {
+        videoId,
+        originalName: `youtube-${parsed.videoId}.mp4`,
+        mimeType: 'video/mp4',
+        sizeBytes: stat.size,
+        duration: probed.duration,
+        width: probed.width,
+        height: probed.height,
+        fps: probed.fps,
+        hasAudio: probed.hasAudio,
+        isAudioOnly: probed.isAudioOnly,
+        codec: probed.codec,
+        streamUrl: `/api/videos/${videoId}/stream`,
+        isLandscape: !probed.isAudioOnly && probed.width > probed.height,
+      };
+
+      videos.set(videoId, { metadata, filePath: downloadedPath, createdAt: Date.now() });
+      res.json(metadata);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal mengunduh video YouTube.';
+      res.status(422).json({
+        error: message.includes('ENOENT') || message.includes('not found')
+          ? 'yt-dlp belum tersedia pada runtime server. Pasang yt-dlp sebelum menggunakan unduhan YouTube otomatis.'
+          : message,
+      });
+    }
   });
 
   app.get('/api/youtube/jobs/:jobId', (req, res) => {
