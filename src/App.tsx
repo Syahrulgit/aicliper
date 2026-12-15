@@ -27,6 +27,7 @@ export default function App() {
   const [video, setVideo] = useState<VideoMetadata | null>(null);
   const [youtubeInfo, setYoutubeInfo] = useState<YouTubeVideoInfo | null>(null);
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
+  const [directMediaUrl, setDirectMediaUrl] = useState('');
   const [youtubeJobId, setYoutubeJobId] = useState<string | null>(null);
 
   const [autoMode, setAutoMode] = useState(true);
@@ -231,6 +232,40 @@ export default function App() {
     setIsExporting(false);
     setIsAnalyzing(false);
     setAnalysisStatusText('');
+  };
+
+  const handleImportMediaUrl = async () => {
+    setUploadError(null);
+    setAnalysisError(null);
+    setExportError(null);
+    if (!directMediaUrl.trim()) {
+      setUploadError('Masukkan tautan file media.');
+      return;
+    }
+    if (video) await cleanupRemoteSession(video.videoId);
+    setIsUploading(true);
+    setUploadProgress(10);
+    setAnalysis(null);
+    setClips([]);
+    setSelectedIds([]);
+    setExportJob(null);
+    setYoutubeInfo(null);
+    setYoutubeJobId(null);
+    try {
+      const response = await fetch('/api/videos/import-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: directMediaUrl.trim() }),
+      });
+      const imported = await parseJsonResponse<VideoMetadata>(response, 'Gagal mengambil file dari tautan.');
+      setVideo(imported);
+      setUploadProgress(100);
+      setFramingMode('crop_9_16');
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Gagal mengimpor media dari tautan.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleFileSelected = async (file: File) => {
@@ -515,6 +550,9 @@ export default function App() {
           youtubeUrlInput={youtubeUrlInput}
           onYouTubeUrlInputChange={setYoutubeUrlInput}
           onAnalyzeYouTubeUrl={handleAnalyzeYouTubeUrl}
+          directMediaUrl={directMediaUrl}
+          onDirectMediaUrlChange={setDirectMediaUrl}
+          onImportMediaUrl={handleImportMediaUrl}
           autoMode={autoMode}
           onAutoModeChange={setAutoMode}
           isUploading={isUploading}
