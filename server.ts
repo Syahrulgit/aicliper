@@ -37,6 +37,7 @@ import {
 import { analyzeVideoWithGemini, analyzeYouTubeUrlWithGemini } from './server/gemini.ts';
 import { buildZipArchive } from './server/zip.ts';
 import { importAuthorizedMediaUrl } from './server/sourceResolver.ts';
+import { classifySourceUrl } from './server/sourceProviders.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -327,6 +328,12 @@ async function startServer(): Promise<void> {
         });
       }
     });
+  });
+
+  app.post('/api/sources/classify', (req, res) => {
+    const rawUrl = String((req.body as { url?: string })?.url || '');
+    const classification = classifySourceUrl(rawUrl);
+    res.json(classification);
   });
 
   app.post('/api/videos/import-url', async (req, res) => {
