@@ -8,7 +8,7 @@ import {
   formatTimestamp,
 } from '../utils/clipMath';
 
-export type InputSourceTab = 'file' | 'youtube' | 'tiktok';
+export type InputSourceTab = 'file' | 'youtube' | 'tiktok' | 'direct';
 
 interface VideoUploadSectionProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -20,6 +20,9 @@ interface VideoUploadSectionProps {
   youtubeUrlInput: string;
   onYouTubeUrlInputChange: (value: string) => void;
   onAnalyzeYouTubeUrl: () => void;
+  directMediaUrl: string;
+  onDirectMediaUrlChange: (value: string) => void;
+  onImportMediaUrl: () => void;
   autoMode: boolean;
   onAutoModeChange: (auto: boolean) => void;
   isUploading: boolean;
@@ -47,6 +50,9 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
   youtubeUrlInput,
   onYouTubeUrlInputChange,
   onAnalyzeYouTubeUrl,
+  directMediaUrl,
+  onDirectMediaUrlChange,
+  onImportMediaUrl,
   autoMode,
   onAutoModeChange,
   isUploading,
@@ -128,7 +134,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
         <div
           role="tablist"
           aria-label="Sumber podcast"
-          className="mb-5 grid grid-cols-3 sm:inline-flex p-1 bg-slate-100 rounded-xl w-full sm:w-auto gap-1"
+          className="mb-5 grid grid-cols-2 sm:grid-cols-4 sm:inline-grid p-1 bg-slate-100 rounded-xl w-full sm:w-auto gap-1"
         >
           <button
             type="button"
@@ -155,6 +161,17 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
             }`}
           >
             Tautan YouTube
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'direct'}
+            onClick={() => onTabChange('direct')}
+            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
+              activeTab === 'direct' ? 'bg-[#0B132B] text-white' : 'text-slate-700 hover:text-[#0B132B]'
+            }`}
+          >
+            Tautan File Langsung
           </button>
           <button
             type="button"
@@ -285,6 +302,38 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
 
             <p className="mt-4 text-xs text-slate-500 leading-relaxed">
               Ketentuan sumber video: Aplikasi tidak mengakali proteksi YouTube untuk mengunduh stream secara tidak resmi. Setelah AI menemukan momen terbaik, lampirkan file video/audio asli yang Anda miliki izinnya (misalnya dari YouTube Studio) untuk memotong &amp; mengekspor MP4 9:16.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!hasLoadedSource && activeTab === 'direct' && (
+        <div className="border border-slate-200 rounded-xl p-6 sm:p-8 bg-slate-50/70">
+          <div className="max-w-2xl mx-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#0B132B] text-[#E5C98B] flex items-center justify-center shrink-0">
+                <Link2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold text-[#0B132B]">Impor dari Tautan File Media</h2>
+                <p className="text-xs sm:text-sm text-slate-600">Tempel tautan HTTPS langsung ke file video/audio dari penyimpanan yang didukung. File akan diambil ke server, diverifikasi, lalu masuk ke alur AI Clipper.</p>
+              </div>
+            </div>
+            <form onSubmit={(event) => { event.preventDefault(); onImportMediaUrl(); }} className="mt-5 flex flex-col sm:flex-row gap-3">
+              <input
+                type="url"
+                value={directMediaUrl}
+                onChange={(event) => onDirectMediaUrlChange(event.target.value)}
+                placeholder="https://storage.googleapis.com/.../video.mp4"
+                aria-label="Tautan langsung file video atau audio"
+                className="flex-1 px-4 py-3 min-h-[48px] text-sm bg-white border border-slate-300 rounded-xl text-[#0B132B]"
+              />
+              <button type="submit" disabled={isUploading || !directMediaUrl.trim()} className="px-6 py-3 min-h-[48px] bg-[#0B132B] disabled:opacity-60 text-white text-sm font-semibold rounded-xl">
+                {isUploading ? 'Mengambil file...' : 'Ambil & Proses File'}
+              </button>
+            </form>
+            <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+              Untuk keamanan, impor dibatasi ke domain penyimpanan yang didukung, HTTPS, ukuran unggahan maksimum, dan verifikasi FFprobe. Tautan halaman YouTube/TikTok atau halaman web biasa bukan tautan file langsung dan tidak akan diunduh.
             </p>
           </div>
         </div>
