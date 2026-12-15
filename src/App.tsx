@@ -28,6 +28,7 @@ export default function App() {
   const [youtubeInfo, setYoutubeInfo] = useState<YouTubeVideoInfo | null>(null);
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
   const [directMediaUrl, setDirectMediaUrl] = useState('');
+  const [sourceUrlInput, setSourceUrlInput] = useState('');
   const [youtubeJobId, setYoutubeJobId] = useState<string | null>(null);
 
   const [autoMode, setAutoMode] = useState(true);
@@ -234,11 +235,11 @@ export default function App() {
     setAnalysisStatusText('');
   };
 
-  const handleImportMediaUrl = async () => {
+  const handleImportMediaUrl = async (sourceUrl = directMediaUrl) => {
     setUploadError(null);
     setAnalysisError(null);
     setExportError(null);
-    if (!directMediaUrl.trim()) {
+    if (!sourceUrl.trim()) {
       setUploadError('Masukkan tautan file media.');
       return;
     }
@@ -255,7 +256,7 @@ export default function App() {
       const response = await fetch('/api/videos/import-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: directMediaUrl.trim() }),
+        body: JSON.stringify({ url: sourceUrl.trim() }),
       });
       const imported = await parseJsonResponse<VideoMetadata>(response, 'Gagal mengambil file dari tautan.');
       setVideo(imported);
@@ -407,7 +408,7 @@ export default function App() {
     }
   };
 
-  const handleAnalyzeYouTubeUrl = async () => {
+  const handleAnalyzeYouTubeUrl = async (sourceUrl = youtubeUrlInput) => {
     setAnalysisError(null);
     setUploadError(null);
     setExportError(null);
@@ -417,7 +418,7 @@ export default function App() {
     setExportJob(null);
     setYoutubeJobId(null);
 
-    const parsed = parseYouTubeUrl(youtubeUrlInput);
+    const parsed = parseYouTubeUrl(sourceUrl);
     if (!parsed.valid) {
       setAnalysisError(parsed.error);
       return;
@@ -470,6 +471,49 @@ export default function App() {
       setIsAnalyzing(false);
       setYoutubeJobId(null);
       setAnalysisStatusText('');
+    }
+  };
+
+  const handleProcessSourceUrl = async () => {
+    setUploadError(null);
+    setAnalysisError(null);
+    const rawUrl = sourceUrlInput.trim();
+    if (!rawUrl) {
+      setUploadError('Tempel tautan YouTube, TikTok, atau tautan file media terlebih dahulu.');
+      return;
+    }
+    try {
+      const response = await fetch('/api/sources/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: rawUrl }),
+      });
+      const classification = await parseJsonResponse<
+        | { kind: 'platform-link'; platform: 'youtube' | 'tiktok'; canonicalUrl: string; message: string }
+        | { kind: 'direct-media-link'; url: string }
+        | { kind: 'unsupported-link'; message: string }
+      >(response, 'Gagal mengenali tautan sumber.');
+      if (classification.kind === 'unsupported-link') throw new Error(classification.message);
+      if (classification.kind === 'direct-media-link') {
+        await handleImportMediaUrl(classification.url);
+        return;
+      }
+      if (classification.platform === 'youtube') {
+        await handleAnalyzeYouTubeUrl(classification.canonicalUrl);
+        return;
+      }
+      const previewResponse = await fetch('/api/tiktok/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: classification.canonicalUrl }),
+      });
+      const preview = await parseJsonResponse<{ title: string; authorName: string; message: string }>(
+        previewResponse,
+        'Tautan TikTok dikenali, tetapi pratinjau tidak tersedia.'
+      );
+      setUploadError(`TikTok dikenali: “${preview.title}” — ${preview.authorName}. ${preview.message}`);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Gagal memproses tautan sumber.');
     }
   };
 
@@ -539,6 +583,9 @@ export default function App() {
         <VideoUploadSection
           fileInputRef={fileInputRef}
           activeTab={activeTab}
+          sourceUrlInput={sourceUrlInput}
+          onSourceUrlInputChange={setSourceUrlInput}
+          onProcessSourceUrl={handleProcessSourceUrl}
           onTabChange={(tab) => {
             setActiveTab(tab);
             setUploadError(null);
