@@ -104,6 +104,7 @@ export interface RuntimeCapabilities {
   ffmpegAvailable: boolean;
   ffprobeAvailable: boolean;
   ffmpegVersion: string;
+  youtubeDownloaderAvailable: boolean;
   geminiConfigured: boolean;
   maxUploadBytes: number;
   maxDurationSeconds: number;
