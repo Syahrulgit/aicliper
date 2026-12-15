@@ -644,6 +644,7 @@ async function startServer(): Promise<void> {
         '--no-progress',
         '--format', 'bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b',
         '--merge-output-format', 'mp4',
+        '--recode-video', 'mp4',
         '--max-filesize', String(MAX_UPLOAD_BYTES),
         '--match-filter', `duration <= ${MAX_VIDEO_DURATION_SEC}`,
         '--output', outputTemplate,
