@@ -14,6 +14,7 @@ interface VideoUploadSectionProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   activeTab: InputSourceTab;
   sourceUrlInput: string;
+  sourceNotice: string | null;
   onSourceUrlInputChange: (value: string) => void;
   onProcessSourceUrl: () => void;
   onTabChange: (tab: InputSourceTab) => void;
@@ -47,6 +48,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
   fileInputRef,
   activeTab,
   sourceUrlInput,
+  sourceNotice,
   onSourceUrlInputChange,
   onProcessSourceUrl,
   onTabChange,
@@ -223,6 +225,11 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
                 {isUploading ? 'Mengambil file...' : isAnalyzing ? 'Menganalisis...' : 'Lanjutkan'}
               </button>
             </form>
+            {sourceNotice && (
+              <div role="status" className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                {sourceNotice}
+              </div>
+            )}
             <p className="mt-4 text-xs text-slate-500 leading-relaxed">
               AI mengenali jenis tautan secara otomatis. YouTube dapat dianalisis dari metadata/transkrip yang tersedia; TikTok dapat diperiksa pratinjaunya. Untuk membuat MP4, sumber harus berupa file media yang dapat diakses langsung dan Anda berhak menggunakannya.
             </p>
