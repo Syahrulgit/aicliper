@@ -1,8 +1,8 @@
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import fs from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import path from 'node:path';
 
 const ALLOWED_HOST_SUFFIXES = [
@@ -19,22 +19,24 @@ const BLOCKED_HOSTS = [
   'tiktok.com', 'tiktokcdn.com', 'tiktokv.com',
 ];
 
+const blockedAddresses = new BlockList();
+[
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
+  ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
+  ['224.0.0.0', 4], ['240.0.0.0', 4],
+].forEach(([network, prefix]) => blockedAddresses.addSubnet(network as string, prefix as number, 'ipv4'));
+[
+  ['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b::', 96],
+  ['100::', 64], ['2001:2::', 48], ['2001:db8::', 32],
+  ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+].forEach(([network, prefix]) => blockedAddresses.addSubnet(network as string, prefix as number, 'ipv6'));
+
 function isPrivateAddress(address: string): boolean {
-  if (isIP(address) === 4) {
-    const p = address.split('.').map(Number);
-    return p[0] === 0 || p[0] === 10 || p[0] === 127 ||
-      (p[0] === 169 && p[1] === 254) ||
-      (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
-      (p[0] === 192 && p[1] === 168) ||
-      (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||
-      p[0] >= 224;
-  }
-  if (isIP(address) === 6) {
-    const value = address.toLowerCase();
-    return value === '::1' || value === '::' || value.startsWith('fc') ||
-      value.startsWith('fd') || value.startsWith('fe80:') ||
-      value.startsWith('::ffff:127.') || value.startsWith('::ffff:10.');
-  }
+  const family = isIP(address);
+  if (family === 4) return blockedAddresses.check(address, 'ipv4');
+  if (family === 6) return blockedAddresses.check(address, 'ipv6');
   return true;
 }
 
@@ -100,22 +102,23 @@ export async function importAuthorizedMediaUrl(
   if (declaredSize > maxBytes) throw new Error('Ukuran file sumber melebihi batas maksimum unggahan.');
 
   let received = 0;
-  const limited = new Readable({
-    read() {},
+  const byteLimit = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        callback(new Error('Ukuran file sumber melebihi batas maksimum unggahan.'));
+        return;
+      }
+      callback(null, chunk);
+    },
   });
-  const reader = response.body.getReader();
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.byteLength;
-      if (received > maxBytes) throw new Error('Ukuran file sumber melebihi batas maksimum unggahan.');
-      limited.push(Buffer.from(value));
-    }
-    limited.push(null);
-    await pipeline(limited, fs.createWriteStream(destination, { flags: 'wx' }));
+    await pipeline(
+      Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
+      byteLimit,
+      fs.createWriteStream(destination, { flags: 'wx' })
+    );
   } catch (error) {
-    await reader.cancel().catch(() => {});
     await fs.promises.unlink(destination).catch(() => {});
     throw error;
   }
