@@ -1,0 +1,6 @@
+{
+  "name": "AI Video Clipper",
+  "description": "Analisis video panjang dengan AI, pilih momen terbaik, potong otomatis ke format vertikal 9:16 dengan subtitle sinkron, dan ekspor file MP4 siap unduh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
