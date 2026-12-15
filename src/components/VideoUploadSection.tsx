@@ -83,7 +83,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
             Ubah Podcast Menjadi Banyak Konten.
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-slate-600 max-w-2xl">
-            Unggah rekaman podcast video (MP4/MOV) atau audio (MP3/M4A/WAV), atau masukkan tautan YouTube untuk dianalisis AI, dipotong otomatis ke format 9:16 bersubtitle, dan siap diunduh.
+            Unggah file video/audio asli, atau masukkan tautan YouTube untuk menemukan momen terbaik. Untuk ekspor, lampirkan file sumber yang Anda miliki atau berizin.
           </p>
         </div>
         {hasLoadedSource && (
@@ -204,7 +204,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
                   Analisis Podcast dari Tautan YouTube
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600">
-                  AI memeriksa percakapan langsung dari tautan YouTube publik yang sah tanpa pengunduhan ilegal.
+                  AI menganalisis informasi dan transkrip yang tersedia secara resmi. File sumber berizin diperlukan untuk pemotongan.
                 </p>
               </div>
             </div>
@@ -235,7 +235,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
                 className="px-6 py-3 min-h-[48px] bg-[#0B132B] hover:bg-[#162347] disabled:opacity-60 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4 text-[#E5C98B]" aria-hidden="true" />
-                <span>{isAnalyzing ? 'Menganalisis...' : 'Mulai Proses'}</span>
+                <span>{isAnalyzing ? 'Menganalisis...' : 'Analisis Momen'}</span>
               </button>
             </form>
 
@@ -456,8 +456,8 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
                 {hasAnalysis
                   ? 'Podcast YouTube telah dianalisis oleh AI. Karena tautan YouTube tidak dapat diunduh secara langsung tanpa hak akses resmi, unggah file video/audio podcast yang Anda miliki izinnya agar FFmpeg dapat memotong klip MP4 9:16 secara otomatis.'
                   : isAnalyzing
-                    ? 'AI sedang mentranskrip dan menganalisis momen terbaik dari podcast YouTube ini. Setelah kandidat klip siap, Anda dapat melampirkan file video/audio asli untuk diekspor ke MP4.'
-                    : 'Klik Analisis Ulang untuk memindai momen terbaik, atau lampirkan file video/audio podcast asli untuk dipotong FFmpeg.'}
+                    ? 'AI sedang menganalisis tautan dan transkrip yang tersedia. Setelah kandidat klip siap, lampirkan file video/audio asli yang Anda miliki izinnya.'
+                    : 'Analisis tautan untuk mencari momen terbaik, lalu lampirkan file video/audio asli berizin untuk dipotong FFmpeg.'}
               </div>
             </div>
 
