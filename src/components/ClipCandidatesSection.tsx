@@ -481,7 +481,7 @@ export const ClipCandidatesSection: React.FC<ClipCandidatesSectionProps> = ({
       {!hasLocalFile && (
         <div className="mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-            Kandidat klip dan transkrip dari YouTube sudah siap. Lampirkan file video atau audio podcast asli Anda untuk menjalankan pemotongan FFmpeg 9:16 dan ekspor MP4.
+            Analisis dan timestamp klip sudah siap. Lampirkan file video/audio asli yang Anda miliki atau berizin (misalnya dari YouTube Studio) agar FFmpeg dapat memotong dan mengekspor MP4 9:16.
           </p>
           <button
             type="button"
@@ -489,7 +489,7 @@ export const ClipCandidatesSection: React.FC<ClipCandidatesSectionProps> = ({
             onClick={onAttachFileForExport}
             className="px-4 py-2.5 min-h-[44px] bg-[#0B132B] hover:bg-[#162347] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {isUploadingFile ? 'Mengunggah File...' : 'Lampirkan File Podcast'}
+            {isUploadingFile ? 'Mengunggah File...' : 'Lampirkan File Asli Berizin'}
           </button>
         </div>
       )}
