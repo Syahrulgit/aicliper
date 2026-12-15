@@ -8,7 +8,7 @@ import {
   formatTimestamp,
 } from '../utils/clipMath';
 
-export type InputSourceTab = 'file' | 'youtube';
+export type InputSourceTab = 'file' | 'youtube' | 'tiktok';
 
 interface VideoUploadSectionProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -65,6 +65,31 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const dropZoneRef = useRef<HTMLDivElement>(null);
+  const [tiktokUrl, setTiktokUrl] = useState('');
+  const [tiktokPreview, setTiktokPreview] = useState<{ title: string; authorName: string; thumbnailUrl: string; canonicalUrl: string; message: string } | null>(null);
+  const [tiktokError, setTiktokError] = useState<string | null>(null);
+  const [isLoadingTikTok, setIsLoadingTikTok] = useState(false);
+
+  const handleTikTokPreview = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setTiktokError(null);
+    setTiktokPreview(null);
+    setIsLoadingTikTok(true);
+    try {
+      const response = await fetch('/api/tiktok/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: tiktokUrl }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Pratinjau TikTok gagal dimuat.');
+      setTiktokPreview(data);
+    } catch (error) {
+      setTiktokError(error instanceof Error ? error.message : 'Pratinjau TikTok gagal dimuat.');
+    } finally {
+      setIsLoadingTikTok(false);
+    }
+  };
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -103,7 +128,7 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
         <div
           role="tablist"
           aria-label="Sumber podcast"
-          className="mb-5 grid grid-cols-2 sm:inline-flex p-1 bg-slate-100 rounded-xl w-full sm:w-auto gap-1"
+          className="mb-5 grid grid-cols-3 sm:inline-flex p-1 bg-slate-100 rounded-xl w-full sm:w-auto gap-1"
         >
           <button
             type="button"
@@ -130,6 +155,19 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
             }`}
           >
             Tautan YouTube
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'tiktok'}
+            onClick={() => onTabChange('tiktok')}
+            className={`px-3 sm:px-4 py-2 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center sm:whitespace-nowrap cursor-pointer ${
+              activeTab === 'tiktok'
+                ? 'bg-[#0B132B] text-white'
+                : 'text-slate-700 hover:text-[#0B132B]'
+            }`}
+          >
+            Tautan TikTok
           </button>
         </div>
       )}
@@ -247,6 +285,48 @@ export const VideoUploadSection: React.FC<VideoUploadSectionProps> = ({
 
             <p className="mt-4 text-xs text-slate-500 leading-relaxed">
               Ketentuan sumber video: Aplikasi tidak mengakali proteksi YouTube untuk mengunduh stream secara tidak resmi. Setelah AI menemukan momen terbaik, lampirkan file video/audio asli yang Anda miliki izinnya (misalnya dari YouTube Studio) untuk memotong &amp; mengekspor MP4 9:16.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!hasLoadedSource && activeTab === 'tiktok' && (
+        <div className="border border-slate-200 rounded-xl p-6 sm:p-8 bg-slate-50/70">
+          <div className="max-w-2xl mx-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#0B132B] text-[#E5C98B] flex items-center justify-center shrink-0">
+                <Link2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold text-[#0B132B]">Pratinjau Video TikTok</h2>
+                <p className="text-xs sm:text-sm text-slate-600">Masukkan tautan video TikTok publik untuk mengenali sumber dan melihat metadata.</p>
+              </div>
+            </div>
+            <form onSubmit={handleTikTokPreview} className="mt-5 flex flex-col sm:flex-row gap-3">
+              <input
+                type="url"
+                value={tiktokUrl}
+                onChange={(event) => setTiktokUrl(event.target.value)}
+                placeholder="https://www.tiktok.com/@akun/video/..."
+                aria-label="Tautan video TikTok"
+                className="flex-1 px-4 py-3 min-h-[48px] text-sm bg-white border border-slate-300 rounded-xl text-[#0B132B]"
+              />
+              <button type="submit" disabled={isLoadingTikTok || !tiktokUrl.trim()} className="px-6 py-3 min-h-[48px] bg-[#0B132B] disabled:opacity-60 text-white text-sm font-semibold rounded-xl">
+                {isLoadingTikTok ? 'Memeriksa...' : 'Periksa Tautan'}
+              </button>
+            </form>
+            {tiktokError && <p role="alert" className="mt-3 text-sm text-red-700">{tiktokError}</p>}
+            {tiktokPreview && (
+              <div className="mt-5 p-4 rounded-xl border border-slate-200 bg-white">
+                {tiktokPreview.thumbnailUrl && <img src={tiktokPreview.thumbnailUrl} alt="Sampul video TikTok" className="w-full max-h-64 object-contain rounded-lg bg-slate-100" />}
+                <h3 className="mt-3 font-semibold text-[#0B132B]">{tiktokPreview.title}</h3>
+                <p className="text-sm text-slate-600">{tiktokPreview.authorName}</p>
+                <a href={tiktokPreview.canonicalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm underline text-blue-700">Buka video TikTok</a>
+                <p className="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs leading-relaxed text-amber-900">{tiktokPreview.message}</p>
+              </div>
+            )}
+            <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+              Batas tahap ini: TikTok publik dapat dikenali dan ditampilkan pratinjaunya melalui oEmbed resmi. Tautan saja belum menyediakan file video untuk analisis AI maupun ekspor MP4. Tidak ada pengunduhan stream atau pengakalan proteksi TikTok.
             </p>
           </div>
         </div>

@@ -28,6 +28,7 @@ import {
   validateVideoFileSelection,
 } from './src/utils/clipMath.ts';
 import { parseYouTubeUrl } from './src/utils/youtube.ts';
+import { parseTikTokUrl } from './src/utils/tiktok.ts';
 import {
   checkFfmpegCapabilities,
   probeVideoMetadata,
@@ -519,6 +520,53 @@ async function startServer(): Promise<void> {
     })();
 
     res.status(202).json(initialState);
+  });
+
+  app.post('/api/tiktok/preview', async (req, res) => {
+    const rawUrl = String((req.body as { url?: string })?.url || '');
+    const parsed = parseTikTokUrl(rawUrl);
+    if (!parsed.valid) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+
+    try {
+      const oembedUrl = new URL('https://www.tiktok.com/oembed');
+      oembedUrl.searchParams.set('url', parsed.canonicalUrl);
+      const response = await fetch(oembedUrl, {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        res.status(400).json({
+          error: 'Pratinjau TikTok tidak tersedia. Pastikan video bersifat publik dan tautannya benar.',
+        });
+        return;
+      }
+      const meta = (await response.json()) as {
+        title?: string;
+        author_name?: string;
+        author_url?: string;
+        thumbnail_url?: string;
+        html?: string;
+      };
+      res.json({
+        platform: 'TikTok',
+        canonicalUrl: parsed.canonicalUrl,
+        title: meta.title || 'Video TikTok',
+        authorName: meta.author_name || 'Kreator TikTok',
+        authorUrl: meta.author_url || '',
+        thumbnailUrl: meta.thumbnail_url || '',
+        embedHtml: meta.html || '',
+        processingAvailable: false,
+        message: 'Tautan TikTok berhasil dikenali. API publik hanya menyediakan metadata/pratinjau, bukan file video untuk dianalisis atau dipotong.',
+      });
+    } catch {
+      res.status(400).json({
+        error: 'Gagal mengambil pratinjau TikTok. Gunakan tautan video publik lengkap (tiktok.com/@akun/video/ID).',
+      });
+    }
   });
 
   app.post('/api/youtube/analyze', async (req, res) => {
