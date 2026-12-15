@@ -273,6 +273,8 @@ export default function App() {
         );
       }
     } catch (error) {
+      setIsAnalyzing(false);
+      setAnalysisStatusText('');
       setUploadError(error instanceof Error ? error.message : 'Gagal mengimpor media dari tautan.');
     } finally {
       setIsUploading(false);
@@ -601,7 +603,7 @@ export default function App() {
           activeTab={activeTab}
           sourceUrlInput={sourceUrlInput}
           sourceNotice={sourceNotice}
-          onSourceUrlInputChange={setSourceUrlInput}
+          onSourceUrlInputChange={(value) => { setSourceUrlInput(value); setSourceNotice(null); }}
           onProcessSourceUrl={handleProcessSourceUrl}
           onTabChange={(tab) => {
             setActiveTab(tab);
